@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<title>苹果手机购买统计 Pro</title>
+
+<style>
+body{font-family:system-ui;background:#f5f5f7;}
+.app{max-width:540px;margin:auto;background:#fff;padding:16px;border-radius:16px;}
+.item{display:flex;align-items:center;margin-bottom:6px;}
+.item span{flex:1;font-size:14px;}
+.qty{width:60px;padding:4px;color:red;font-weight:bold;}
+.pm-btn{width:26px;height:26px;margin-left:4px;border:none;border-radius:6px;background:#e5e5ea;}
+button.main{width:100%;margin-top:8px;padding:10px;border:none;border-radius:12px;background:#007aff;color:white;}
+.gray{background:#8e8e93;}
+.orange{background:#ff9500;}
+.danger{background:#ff3b30;}
+pre{background:#f0f0f0;padding:10px;border-radius:12px;font-size:13px;}
+.blue{color:#007aff;font-weight:bold;}
+.grayText{color:#8e8e93;}
+.orangeText{color:#ff9500;}
+table{width:100%;border-collapse:collapse;font-size:13px;}
+th,td{border-bottom:1px solid #ddd;padding:6px;text-align:center;}
+.action{color:#007aff;cursor:pointer;}
+.delete{color:#ff3b30;}
+</style>
+</head>
+
+<body>
+<div class="app">
+
+<h2>📱 苹果手机购买统计</h2>
+
+<label>
+<input type="checkbox" id="onlyDiff"> 只显示有变化的型号
+</label>
+
+<div id="list"></div>
+
+<input id="remark" placeholder="备注"
+ style="width:100%;padding:8px;margin:8px 0;">
+
+<button class="main gray" onclick="loadLast()">基于上一单继续统计</button>
+<button class="main" onclick="save()">统计并保存</button>
+
+<h3>📄 本次统计</h3>
+<pre id="result"></pre>
+
+<h3>📊 今日累计</h3>
+<pre id="today"></pre>
+
+<h3>🕒 历史记录</h3>
+<table>
+<thead>
+<tr><th>时间</th><th>备注</th><th>总计</th><th>操作</th></tr>
+</thead>
+<tbody id="history"></tbody>
+</table>
+
+</div>
+
+<script>
+const items=[
+["Max 256 silver","Max"],["Max256blue","Max"],["Max256orange","Max"],
+["Max 512 silver","Max"],["Max 512 blue","Max"],["Max 512 orange","Max"],
+["Max 1TB silver","Max"],["Max 1TB orange","Max"],["Max 1TB blue","Max"],
+["Pro 256 silver","Pro"],["Pro256blue","Pro"],["Pro256orange","Pro"],
+["Pro 512 silver","Pro"],["Pro 512 orange","Pro"],["Pro 512 blue","Pro"],
+["17 256white","17"],["17 256black","17"],["17 256 blue","17"],
+["17 256 lavender","17"],["17 256 sage","17"]
+];
+
+let history=JSON.parse(localStorage.getItem("appleHistory")||"[]");
+const todayKey=new Date().toDateString();
+
+function renderList(data={}){
+  document.getElementById("list").innerHTML=
+  items.map(([l])=>`
+<div class="item">
+<span>${l} ×</span>
+<input class="qty" data-l="${l}" value="${data[l]??""}">
+<button class="pm-btn" onclick="chg('${l}',1)">＋</button>
+<button class="pm-btn" onclick="chg('${l}',-1)">－</button>
+</div>`).join("");
+}
+
+function chg(l,n){
+  const e=document.querySelector(`.qty[data-l="${l}"]`);
+  e.value=(Number(e.value)||0)+n;
+}
+
+function loadLast(){
+  if(!history.length)return alert("暂无历史");
+  renderList(history[0].data);
+}
+
+function save(){
+  let prev=history[0]?.data||null;
+  let sum={Max:0,Pro:0,"17":0},total=0;
+  let text="",data={};
+  let onlyDiff=document.getElementById("onlyDiff").checked;
+
+  items.forEach(([l,g])=>{
+    let v=Number(document.querySelector(`.qty[data-l="${l}"]`).value||0);
+    let d=prev? v-(prev[l]||0):null;
+    data[l]=v;
+    sum[g]+=v; total+=v;
+
+    if(onlyDiff && (!d)) return;
+
+    let diff="";
+    if(d!==null){
+      let cls=d>0?"blue":d<0?"orangeText":"grayText";
+      diff=` <span class="${cls}">(${d>0?`+${d}`:d})</span>`;
+    }
+    text+=`${l} ×${v}${diff}\n`;
+  });
+
+  text+=
+`———
+Max 合计：${sum.Max}
+Pro 合计：${sum.Pro}
+17 合计：${sum["17"]}
+总计：${total}`;
+
+  history.unshift({
+    time:new Date().toLocaleString(),
+    day:todayKey,
+    total,data,text
+  });
+
+  localStorage.setItem("appleHistory",JSON.stringify(history));
+  document.getElementById("result").innerHTML=text;
+  renderHistory();
+  renderToday();
+}
+
+function renderToday(){
+  let t={Max:0,Pro:0,"17":0,total:0};
+  history.filter(h=>h.day===todayKey).forEach(h=>{
+    items.forEach(([l,g])=>{
+      t[g]+=h.data[l]||0;
+      t.total+=h.data[l]||0;
+    });
+  });
+  document.getElementById("today").innerText=
+`Max：${t.Max}
+Pro：${t.Pro}
+17：${t["17"]}
+总计：${t.total}`;
+}
+
+function renderHistory(){
+  document.getElementById("history").innerHTML=
+  history.map((h,i)=>`
+<tr>
+<td>${h.time}</td>
+<td>${h.remark||"-"}</td>
+<td style="color:red">${h.total}</td>
+<td>
+<span class="action" onclick="renderList(history[${i}].data)">载入</span>
+<span class="delete" onclick="del(${i})">删除</span>
+</td>
+</tr>`).join("");
+}
+
+function del(i){
+  history.splice(i,1);
+  localStorage.setItem("appleHistory",JSON.stringify(history));
+  renderHistory();
+  renderToday();
+}
+
+renderList();
+renderHistory();
+renderToday();
+</script>
+</body>
+</html>
